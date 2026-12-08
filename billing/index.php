@@ -2,7 +2,7 @@
 declare(strict_types=1);
 ini_set('display_errors','0');
 header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-header('Cache-Control: no-store');
+header('Cache-Control: no-store, no-cache');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 session_name('AceBilling');
@@ -32,22 +32,7 @@ function token(array $fields): array {
         'Accept: application/json','Content-Type: application/x-www-form-urlencoded'
     ],http_build_query($fields));
 }
-function companyToken(?array $initial=null): string {
-    global $private,$config;
-    $lock=fopen("$private/connection.lock",'c');
-    if (!$lock || !flock($lock,LOCK_EX)) throw new RuntimeException();
-    try {
-        $file="$private/connection.json";
-        $saved=$initial ? [] : json_decode(file_get_contents($file),true,512,JSON_THROW_ON_ERROR);
-        if (!$initial && $saved['expires']>time()+90) return $saved['access_token'];
-        $data=$initial ?? token(['grant_type'=>'refresh_token','refresh_token'=>$saved['refresh_token']]);
-        if (empty($data['access_token']) || empty($data['refresh_token'])) throw new RuntimeException();
-        $data['expires']=time()+(int)$data['expires_in'];
-        $temp=tempnam($private,'connection-');
-        if (!file_put_contents($temp,json_encode($data,JSON_THROW_ON_ERROR)) || !rename($temp,$file)) throw new RuntimeException();
-        return $data['access_token'];
-    } finally { fclose($lock); }
-}
+require_once __DIR__.'/connection.php';
 function companyUrl(string $path): string {
     global $sandbox,$config;
     $host=$sandbox?'sandbox-quickbooks.api.intuit.com':'quickbooks.api.intuit.com';
@@ -84,13 +69,14 @@ function formToken(): string {
 function money($amount): string { return number_format((float)$amount,2,'.',','); }
 require_once __DIR__.'/workspace.php';
 $staff=isset($_SESSION['email']) && in_array($_SESSION['email'],$config['employees'] ?? [],true) && ($_SESSION['until'] ?? 0)>time();
-$error='';
+$staff = $staff && hash_equals(connectionContext(), $_SESSION['company'] ?? '');
 ob_start();
 try {
     if ($_SERVER['REQUEST_METHOD']==='POST' && (!isset($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'],$_POST['csrf'] ?? ''))) throw new RuntimeException();
     if ($config && in_array($action,['login','connect'],true)) {
         $_SESSION['state']=bin2hex(random_bytes(32));
         $_SESSION['flow']=$action;
+        $_SESSION['after_login'] = $action === 'login' && ($_GET['next'] ?? '') === 'disconnect' ? '?a=disconnect' : './';
         go('https://appcenter.intuit.com/connect/oauth2?'.http_build_query(['client_id'=>$config['id'],'redirect_uri'=>$config['callback'],'response_type'=>'code','scope'=>$action==='connect'?'openid email com.intuit.quickbooks.accounting':'openid email','state'=>$_SESSION['state']]));
     }
     if ($config && $action==='callback') {
@@ -106,11 +92,31 @@ try {
             if ($email!==$config['admin'] || ($_GET['realmId'] ?? '')!==$config['realm']) throw new RuntimeException();
             companyToken($data);
         }
+        $returnTo = $_SESSION['after_login'] ?? './';
         session_regenerate_id(true);
-        $_SESSION=['email'=>$email,'until'=>time()+3600,'csrf'=>bin2hex(random_bytes(32))];
-        go('./');
+        $_SESSION=['email'=>$email,'company'=>connectionContext(),'until'=>time()+3600,'csrf'=>bin2hex(random_bytes(32))];
+        go($returnTo);
     }
-    if (!$staff && $action === 'calculator') {
+    if ($action === 'callback-error') throw new DomainException('QuickBooks sign-in could not be completed. Verify your company and account, then try again.');
+    if ($action === 'disconnect') {
+        echo '<h1>Disconnect QuickBooks</h1>';
+        if (!$config || !is_file($private.'/connection.json')) {
+            echo '<p>Billing has no active company connection.</p>';
+        } elseif (!$staff) {
+            echo '<a class="button" href="?a=login&amp;next=disconnect">Sign in as the company administrator</a>';
+        } elseif ($_SESSION['email'] !== $config['admin']) {
+            http_response_code(403);
+            echo '<p>Only the company administrator can disconnect QuickBooks.</p>';
+        } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            disconnectCompany();
+            $_SESSION = [];
+            session_destroy();
+            go('?a=disconnect');
+        } else {
+            echo '<p>Disconnecting stops QuickBooks access for all employees using Billing. Your documents stay in QuickBooks.</p><form method="post" action="?a=disconnect">'.formToken().'<button>Disconnect company</button></form>';
+        }
+        echo '<p><a href="./">Back to Billing</a></p>';
+    } elseif (!$staff && $action === 'calculator') {
         echo '<a class="no-print" href="./">Back to Billing</a>';
         calculator();
     } elseif (!$staff) { ?>
@@ -188,6 +194,7 @@ try {
 }
 } catch (Throwable $e) {
     ob_clean();
+    if ($action === 'callback') go('?a=callback-error');
     http_response_code(400);
     echo '<h1>Billing request unavailable</h1><p>'.($e instanceof DomainException ? esc($e->getMessage()) : 'Check your access and the information entered. If you submitted a document, check its history before trying again.').'</p><a href="./">Return to billing</a>';
 }

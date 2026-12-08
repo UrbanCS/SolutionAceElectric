@@ -17,3 +17,5 @@ Pour activer la recherche par ancien numéro Trade-Master, placer la table priv�
 7. Pour la production, utiliser une configuration privée et un répertoire de jetons ne contenant aucune connexion de test. Renseigner les clés de production, le realm approuvé, l’environnement `production` et renouveler le consentement de l’administrateur.
 
 Les coordonnées bancaires et les cartes sont saisies chez Intuit. Aucun formulaire public ne recherche une facture par numéro ou courriel.
+
+La connexion nécessite l’extension PHP OpenSSL. Billing chiffre les jetons avec AES-256-GCM. La clé et le fichier chiffré sont créés dans le répertoire privé. Les sauvegardes doivent protéger ces deux fichiers ainsi que la configuration. L’administrateur peut révoquer l’accès des employés au compte connecté depuis `/billing/?a=disconnect`. Les factures et les clients demeurent dans QuickBooks.

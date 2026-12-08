@@ -1,5 +1,7 @@
 ace-billing/
 config.php
 connection*.json
+connection.key
+legacy-items.json
 .env*
 *.log
