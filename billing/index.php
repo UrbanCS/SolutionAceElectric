@@ -7,68 +7,16 @@ header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 session_name('AceBilling');
 session_start(['cookie_secure'=>true,'cookie_httponly'=>true,'cookie_samesite'=>'Lax','cookie_path'=>'/billing/','use_strict_mode'=>true]);
-$private = dirname(__DIR__,2).'/ace-billing';
-$config = is_file("$private/config.php") ? require "$private/config.php" : [];
-$sandbox = ($config['environment'] ?? '') === 'sandbox';
+require_once __DIR__.'/core.php';
 $action = $_GET['a'] ?? '';
-function esc($value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'); }
-function go(string $url): never { header("Location: $url",true,303); exit; }
-function responseBody(string $url,array $headers,?string $body=null): string {
-    $ch=curl_init($url);
-    curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>25,CURLOPT_HTTPHEADER=>$headers]);
-    if ($body!==null) curl_setopt($ch,CURLOPT_POSTFIELDS,$body);
-    $result=curl_exec($ch);
-    $status=curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
-    if ($status<200 || $status>=300 || !is_string($result)) throw new RuntimeException("Service unavailable");
-    return $result;
-}
-function request(string $url,array $headers,?string $body=null): array {
-    return json_decode(responseBody($url,$headers,$body),true,512,JSON_THROW_ON_ERROR);
-}
-function token(array $fields): array {
-    global $config;
-    return request('https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer',[
-        'Authorization: Basic '.base64_encode($config['id'].':'.$config['secret']),
-        'Accept: application/json','Content-Type: application/x-www-form-urlencoded'
-    ],http_build_query($fields));
-}
-require_once __DIR__.'/connection.php';
-function companyUrl(string $path): string {
-    global $sandbox,$config;
-    $host=$sandbox?'sandbox-quickbooks.api.intuit.com':'quickbooks.api.intuit.com';
-    return 'https://'.$host.'/v3/company/'.rawurlencode($config['realm']).'/'.$path;
-}
-function api(string $path,?string $body=null): array {
-    return request(companyUrl($path),[
-        'Authorization: Bearer '.companyToken(),'Accept: application/json','Content-Type: application/json'
-    ],$body);
-}
-function records(string $entity,int $page=1): array {
-    $offset=1+($page-1)*50;
-    $order=in_array($entity,['Invoice','Estimate'],true)?' ORDERBY TxnDate DESC':'';
-    $result=api('query?query='.rawurlencode("SELECT * FROM $entity$order STARTPOSITION $offset MAXRESULTS 50"));
-    return $result['QueryResponse'][$entity] ?? [];
-}
-function catalog(string $entity): array {
-    if (!in_array($entity, ['Item', 'Customer'], true)) throw new LogicException();
-    $all = [];
-    for ($offset = 1; ; $offset += 1000) {
-        $query = "SELECT * FROM $entity ORDERBY Id STARTPOSITION $offset MAXRESULTS 1000";
-        $rows = api('query?query='.rawurlencode($query))['QueryResponse'][$entity] ?? [];
-        foreach ($rows as $row) $all[$row['Id']] = $row;
-        if (count($rows) < 1000) return $all;
-    }
-}
-function id($value): string {
-    if (!is_string($value) || !preg_match('/^[1-9][0-9]{0,19}$/D',$value)) throw new RuntimeException();
-    return $value;
-}
 function formToken(): string {
     return '<input type="hidden" name="csrf" value="'.esc($_SESSION['csrf']).'">';
 }
-function money($amount): string { return number_format((float)$amount,2,'.',','); }
 require_once __DIR__.'/workspace.php';
-$staff=isset($_SESSION['email']) && in_array($_SESSION['email'],$config['employees'] ?? [],true) && ($_SESSION['until'] ?? 0)>time();
+require_once __DIR__.'/access.php';
+require_once __DIR__.'/jobs.php';
+require_once __DIR__.'/purchases.php';
+$staff=isset($_SESSION['email']) && in_array($_SESSION['email'],staffEmails(),true) && ($_SESSION['until'] ?? 0)>time();
 $staff = $staff && hash_equals(connectionContext(), $_SESSION['company'] ?? '');
 ob_start();
 try {
@@ -87,7 +35,7 @@ try {
         $data=token(['grant_type'=>'authorization_code','code'=>$_GET['code'] ?? '','redirect_uri'=>$config['callback']]);
         $identity=request('https://'.($sandbox?'sandbox-':'').'accounts.platform.intuit.com/v1/openid_connect/userinfo',['Authorization: Bearer '.$data['access_token'],'Accept: application/json']);
         $email=strtolower($identity['email'] ?? '');
-        if (!filter_var($identity['emailVerified'] ?? $identity['email_verified'] ?? false,FILTER_VALIDATE_BOOLEAN) || !in_array($email,$config['employees'],true)) throw new RuntimeException();
+        if (!filter_var($identity['emailVerified'] ?? $identity['email_verified'] ?? false,FILTER_VALIDATE_BOOLEAN) || !in_array($email,staffEmails(),true)) throw new RuntimeException();
         if ($flow==='connect') {
             if ($email!==$config['admin'] || ($_GET['realmId'] ?? '')!==$config['realm']) throw new RuntimeException();
             companyToken($data);
@@ -120,7 +68,7 @@ try {
         echo '<a class="no-print" href="./">Back to Billing</a>';
         calculator();
     } elseif (!$staff) { ?>
-<h1>Billing</h1><section><h2>View or pay your invoice</h2><p>Open the invoice email from Ace Electric and select the link to view your balance. Available payment methods appear on your invoice.</p><a href="/index.php/contact">Request a copy from Ace Electric</a></section>
+<h1>Billing</h1><section><h2>View or pay your invoice</h2><p>Sign in to Client Zone to see delivered invoices linked to your account, or open the private link in your invoice email.</p><a class="button" href="/index.php?option=com_users&amp;view=profile&amp;layout=billing">My invoices</a> <a href="/index.php/contact">Request a copy</a></section>
 <section><h2>Employee access</h2><p>Use your own Intuit account to open the Ace Electric workspace.</p><a class="button" href="<?= $config?'?a=login':'https://qbo.intuit.com/' ?>">Sign in with QuickBooks</a><?php if (!$config) { ?><details><summary>QuickBooks shortcuts</summary><div class="shortcuts"><a href="https://qbo.intuit.com/app/invoices">Invoices</a><a href="https://qbo.intuit.com/app/estimates">Estimates</a><a href="https://qbo.intuit.com/app/projects-list">Jobs in progress</a><a href="https://qbo.intuit.com/app/items">Inventory</a><a href="https://qbo.intuit.com/app/customers">Clients</a><a href="?a=calculator">Calculator</a></div></details><?php } ?></section>
 <?php } else {
     $entity=($_GET['type'] ?? '')==='Estimate'?'Estimate':'Invoice';
@@ -135,6 +83,12 @@ try {
         echo $pdf;
         exit;
     }
+    if ($_SERVER['REQUEST_METHOD']==='POST' && in_array($action,['save-job','invoice-job'],true)) go(changeJob($action,$_GET['id'] ?? '',$_POST));
+    if ($_SERVER['REQUEST_METHOD']==='POST' && $action==='access') accessPage(true);
+    if ($_SERVER['REQUEST_METHOD']==='POST' && $action==='review-price') {
+        if ($_SESSION['email'] !== $config['admin']) throw new DomainException('Administrator access is required to change catalogue prices.');
+        reviewPurchasePrice($_GET['id'] ?? '',$_GET['line'] ?? '',true);
+    }
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         if ($action==='logout') { $_SESSION=[]; session_destroy(); go('./'); }
         $key=$_POST['key'] ?? '';
@@ -142,17 +96,14 @@ try {
         if ($action==='send') {
             $docId=id($_GET['id'] ?? '');
             $doc=api("$kind/$docId")[$entity];
-            if (!filter_var($doc['BillEmail']['Address'] ?? '',FILTER_VALIDATE_EMAIL)) throw new RuntimeException();
-            api("$kind/$docId/send?requestid=$key",'');
+            $recipient = trim($_POST['recipient'] ?? $doc['BillEmail']['Address'] ?? '');
+            if (!filter_var($recipient,FILTER_VALIDATE_EMAIL)) throw new DomainException('Enter a valid delivery email.');
+            $digest = hash('sha256',$recipient);
+            if (isset($_SESSION['pending'][$key]) && $_SESSION['pending'][$key] !== $digest) throw new DomainException('Reopen this document to change the recipient.');
+            $_SESSION['pending'][$key] = $digest;
+            api("$kind/$docId/send?".http_build_query(['requestid'=>$key,'sendTo'=>$recipient]),'','application/octet-stream');
         } elseif ($action==='create') {
-            $customer=api('customer/'.id($_POST['customer'] ?? ''))['Customer'];
-            $lines = salesLines($_POST['lines'] ?? [], $config);
-            $body=['CustomerRef'=>['value'=>$customer['Id']],'Line'=>$lines,'GlobalTaxCalculation'=>'TaxExcluded'];
-            $note = trim($_POST['job'] ?? '');
-            if (strlen($note) > 1000) throw new DomainException('Shorten the job description to 1,000 characters.');
-            if ($note !== '') $body['CustomerMemo'] = ['value'=>$note];
-            foreach (['PrimaryEmailAddr'=>'BillEmail','CurrencyRef'=>'CurrencyRef'] as $from=>$to) if (isset($customer[$from])) $body[$to]=$customer[$from];
-            if ($kind==='invoice' && ($config['card_payments'] ?? false)) $body['AllowOnlineCreditCardPayment']=true;
+            $body=saleDocument($_POST['customer'] ?? '',$_POST['lines'] ?? [],trim($_POST['job'] ?? ''),$entity);
             $payload = json_encode($body, JSON_THROW_ON_ERROR);
             $digest = hash('sha256', $payload);
             if (isset($_SESSION['pending'][$key]) && $_SESSION['pending'][$key] !== $digest) {
@@ -165,7 +116,7 @@ try {
         unset($_SESSION['forms'][$key], $_SESSION['pending'][$key]);
         go('?a=view&type='.$entity.'&id='.$docId);
     }
-    ?><nav aria-label="Billing workspace"><a href="./">Invoices</a><a href="?type=Estimate">Estimates</a><a href="?a=clients">Clients</a><a href="?a=prices">Inventory &amp; prices</a><a href="https://qbo.intuit.com/app/projects-list">Jobs in progress</a><a href="?a=calculator">Calculator</a><form method="post" action="?a=logout"><?=formToken()?><button>Sign out</button></form></nav><?php
+    ?><nav aria-label="Billing workspace"><a href="./">Invoices</a><a href="?type=Estimate">Estimates</a><a href="?a=clients">Clients</a><a href="?a=prices">Inventory &amp; prices</a><a href="?a=jobs">Jobs in progress</a><a href="?a=purchases">Purchase orders</a><a href="?a=calculator">Calculator</a><?php if ($_SESSION['email'] === $config['admin']) { ?><a href="?a=access">Billing access</a><?php } ?><form method="post" action="?a=logout"><?=formToken()?><button>Sign out</button></form></nav><?php
     if ($action==='new' || $action==='view') {
         $key=bin2hex(random_bytes(16));
         $_SESSION['forms']=array_slice($_SESSION['forms'] ?? [],-19,null,true);
@@ -174,14 +125,27 @@ try {
     }
     if ($action === 'calculator') {
         calculator();
+    } elseif ($action === 'jobs') {
+        jobsPage();
+    } elseif ($action === 'job') {
+        jobPage($_GET['id'] ?? null);
+    } elseif ($action === 'access') {
+        accessPage(false);
+    } elseif ($action === 'purchases') {
+        purchasePage($_GET['id'] ?? null);
+    } elseif ($action === 'review-price') {
+        reviewPurchasePrice($_GET['id'] ?? '',$_GET['line'] ?? '',false);
     } elseif ($action === 'prices') {
         inventoryPage(catalog('Item'));
     } elseif ($action === 'new') {
-        documentForm($entity, $key, catalog('Item'), catalog('Customer'));
+        documentForm($entity, $key, catalog('Item'), catalog('Customer'), null, catalog('TaxCode'));
     } elseif ($action==='view') {
         $docId=id($_GET['id'] ?? '');
         $doc=api("$kind/$docId")[$entity]; ?>
-<h1><?=$entity?> <?=esc($doc['DocNumber'] ?? $docId)?></h1><p><?=esc($doc['CustomerRef']['name'])?> · <?=esc($doc['TxnDate'])?></p><ul><?php foreach ($doc['Line'] as $line) { if ($line['DetailType']!=='SalesItemLineDetail') continue; ?><li><?=esc($line['Description'] ?? $line['SalesItemLineDetail']['ItemRef']['name'] ?? '')?> · <?=money($line['Amount'])?></li><?php } ?></ul><p>Total <?=money($doc['TotalAmt'])?> <?=esc($doc['CurrencyRef']['value'] ?? '')?></p><?php if (isset($doc['Balance'])) { ?><p>Balance <?=money($doc['Balance'])?></p><?php } if (!empty($doc['BillEmail']['Address'])) { ?><form method="post" action="?a=send&amp;type=<?=$entity?>&amp;id=<?=$docId?>"><?=formToken()?><input type="hidden" name="key" value="<?=$key?>"><button>Send to <?=esc($doc['BillEmail']['Address'])?></button></form><?php }
+<h1><?=$entity?> <?=esc($doc['DocNumber'] ?? $docId)?></h1><p><?=esc($doc['CustomerRef']['name'])?> · <?=esc($doc['TxnDate'])?></p><ul><?php foreach ($doc['Line'] as $line) { if ($line['DetailType']!=='SalesItemLineDetail') continue; ?><li><?=esc($line['Description'] ?? $line['SalesItemLineDetail']['ItemRef']['name'] ?? '')?> · <?=money($line['Amount'])?></li><?php } ?></ul><p>Total <?=money($doc['TotalAmt'])?> <?=esc($doc['CurrencyRef']['value'] ?? '')?></p><?php if (isset($doc['Balance'])) { ?><p>Balance <?=money($doc['Balance'])?></p><?php } ?>
+<form method="post" action="?a=send&amp;type=<?=$entity?>&amp;id=<?=$docId?>"><?=formToken()?>
+<input type="hidden" name="key" value="<?=$key?>"><label>Delivery email <input type="email" required name="recipient" value="<?=esc($doc['BillEmail']['Address'] ?? '')?>"></label>
+<p>QuickBooks will send this document and record the delivery email on it.</p><button>Send <?=esc($kind)?></button></form><?php
         echo '<a class="button no-print" href="?a=pdf&amp;type='.$entity.'&amp;id='.$docId.'">Download PDF to print</a>';
         if (!empty($doc['CustomerMemo']['value'])) echo '<p>'.esc($doc['CustomerMemo']['value']).'</p>';
     } else {

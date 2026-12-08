@@ -26,7 +26,12 @@ function salesLines(array $input, array $config): array {
             throw new DomainException('Enter a valid unit price with up to five decimal places.');
         }
         $tax = $item['SalesTaxCodeRef']['value'] ?? ($config['sales_tax_code'] ?? '');
-        if ($tax === '') throw new DomainException('A sales tax code is required for this item. Check its QuickBooks settings.');
+        if ($tax === '' && !empty($line['tax'])) {
+            $code = api('taxcode/'.id($line['tax']))['TaxCode'];
+            if (empty($code['Active'])) throw new DomainException('Choose an active sales tax code.');
+            $tax = $code['Id'];
+        }
+        if ($tax === '') throw new DomainException('Choose the applicable sales tax code for this item.');
         $lines[] = [
             'DetailType' => 'SalesItemLineDetail',
             'Amount' => round((float)$qty * (float)$rate, 2),
@@ -42,6 +47,10 @@ function salesLines(array $input, array $config): array {
 
 function legacyNumbers(): array {
     global $private, $config, $sandbox;
+    if (!$sandbox && isset($config['realm'])) {
+        $installed = $private.'/legacy-'.hash('sha256', $config['realm']).'.json';
+        if (is_file($installed)) return array_flip(json_decode(file_get_contents($installed), true, 512, JSON_THROW_ON_ERROR));
+    }
     // The reviewed map belongs to one specific company, never to a sandbox or another tenant.
     if ($sandbox || !isset($config['legacy_realm']) || $config['legacy_realm'] !== $config['realm']) return [];
     $file = $private.'/legacy-items.json';
@@ -49,16 +58,20 @@ function legacyNumbers(): array {
     return array_flip(json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR));
 }
 
-function documentForm(string $entity, string $key, array $items, array $customers): void {
+function documentForm(string $entity, string $key, array $items, array $customers, ?array $job = null, array $taxCodes = []): void {
+    global $config;
     $aliases = legacyNumbers();
+    $isJob = $job !== null;
+    $action = $isJob ? '?a=save-job&id='.$job['id'] : '?a=create&type='.$entity;
     ?>
-    <h1>New <?=esc(strtolower($entity))?></h1>
-    <form method="post" action="?a=create&amp;type=<?=esc($entity)?>" id="document-form">
+    <h1><?= $isJob ? 'Job in progress' : 'New '.esc(strtolower($entity)) ?></h1>
+    <form method="post" action="<?=esc($action)?>" id="document-form" data-estimate="<?=$entity === 'Estimate' ? '1' : '0'?>">
         <?=formToken()?><input type="hidden" name="key" value="<?=esc($key)?>">
         <label>Client <select name="customer" required><option value="">Choose a client</option>
-            <?php foreach ($customers as $customer) { ?><option value="<?=esc($customer['Id'])?>"><?=esc($customer['DisplayName'])?></option><?php } ?>
+            <?php foreach ($customers as $customer) { ?><option value="<?=esc($customer['Id'])?>" <?=($job['customer'] ?? '') === $customer['Id'] ? 'selected' : ''?>><?=esc($customer['DisplayName'])?></option><?php } ?>
         </select></label>
-        <label>Job description <input name="job" maxlength="1000" placeholder="Work performed or quoted"></label>
+        <label>Job description <input name="job" maxlength="1000" value="<?=esc($job['note'] ?? '')?>" placeholder="Work performed or quoted" <?=$isJob ? 'required' : ''?>></label>
+        <?php if ($isJob) { ?><input type="hidden" name="revision" value="<?=esc($job['revision'])?>"><?php } ?>
         <section><h2>Materials and services</h2>
             <label>Find an item <input id="find-item" type="search" placeholder="Item number, SKU or description" autocomplete="off"></label>
             <select id="item-matches" size="5" aria-label="Matching items"></select>
@@ -67,13 +80,16 @@ function documentForm(string $entity, string $key, array $items, array $customer
             <div id="document-lines"></div>
         </section>
         <noscript>Enable JavaScript to select items, or enter the document directly in QuickBooks.</noscript>
-        <button id="create-document" disabled>Create <?=esc(strtolower($entity))?></button>
+        <output id="document-subtotal"></output>
+        <button id="create-document" <?=$isJob ? '' : 'disabled'?>><?=$isJob ? 'Save job' : 'Create '.esc(strtolower($entity))?></button>
     </form>
     <template id="item-data"><?php foreach ($items as $item) {
         if (!billable($item)) continue;
         $name = $item['FullyQualifiedName'] ?? $item['Name'];
-        ?><option value="<?=esc($item['Id'])?>" data-legacy="<?=esc($aliases[$name] ?? '')?>" data-code="<?=esc($item['Sku'] ?? '')?>" data-price="<?=esc(empty($item['SalesTaxIncluded']) ? ($item['UnitPrice'] ?? '') : '')?>" data-name="<?=esc($name)?>"><?=esc($item['Description'] ?? '')?></option><?php
+        ?><option value="<?=esc($item['Id'])?>" data-legacy="<?=esc($aliases[$name] ?? '')?>" data-code="<?=esc($item['Sku'] ?? '')?>" data-price="<?=esc(empty($item['SalesTaxIncluded']) ? ($item['UnitPrice'] ?? '') : '')?>" data-cost="<?=esc(empty($item['PurchaseTaxIncluded']) ? ($item['PurchaseCost'] ?? '') : '')?>" data-tax="<?=esc($item['SalesTaxCodeRef']['value'] ?? $config['sales_tax_code'] ?? '')?>" data-name="<?=esc($name)?>"><?=esc($item['Description'] ?? '')?></option><?php
     } ?></template>
+    <template id="tax-options"><option value="">Choose tax code</option><?php foreach ($taxCodes as $code) if (!empty($code['Active'])) { ?><option value="<?=esc($code['Id'])?>"><?=esc($code['Name'])?></option><?php } ?></template>
+    <?php if ($isJob) { ?><template id="saved-lines" data-rows="<?=esc(json_encode($job['lines'], JSON_THROW_ON_ERROR))?>"></template><?php } ?>
     <?php
 }
 
@@ -97,7 +113,10 @@ function inventoryPage(array $items): void {
     <div class="table-wrap"><table><thead><tr><th>Item</th><th>Description</th><th>On hand</th><th>Cost</th><th>Sale price</th></tr></thead><tbody>
     <?php foreach (array_slice($rows, ($page-1)*50, 50) as [[$legacy, $name, $sku, $description], $item]) { ?>
       <tr><td><strong><?=esc($name)?></strong><br><?=esc(implode(' · ', array_filter([$legacy ? '#'.$legacy : '', $sku])))?></td>
-      <td><?=esc($description)?></td><td><?=esc($item['QtyOnHand'] ?? '—')?></td>
+      <td><?=esc($description)?>
+      <?php if (!empty($item['PrefVendorRef']['name'])) echo '<br>Supplier: '.esc($item['PrefVendorRef']['name']); ?>
+      <?php if (!empty($item['PurchaseDesc']) && $item['PurchaseDesc'] !== $description) echo '<br>'.esc($item['PurchaseDesc']); ?>
+      </td><td><?=esc($item['QtyOnHand'] ?? '—')?><?php if (isset($item['ReorderPoint'])) echo '<br>Reorder at '.esc($item['ReorderPoint']); ?></td>
       <td><?=isset($item['PurchaseCost']) ? money($item['PurchaseCost']) : '—'?></td>
       <td><?=isset($item['UnitPrice']) ? money($item['UnitPrice']) : '—'?></td></tr>
     <?php } ?></tbody></table></div>
