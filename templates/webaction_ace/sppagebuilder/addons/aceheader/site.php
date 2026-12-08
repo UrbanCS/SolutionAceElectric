@@ -40,9 +40,7 @@ class SppagebuilderAddonaceheader extends SppagebuilderAddons
         <?= $esc($englishLabel) ?>
     <?php endif; ?> ❯
 </a></nav></header>
-<?php if ($frenchLabel !== null): ?>
-<script defer src="/billing/header-language.js?v=2"></script>
-<?php endif; ?>
+<script defer src="/billing/header-language.js?v=3"></script>
 <?php if ($app->input->getCmd('view') !== 'form'): ?>
 <script type="application/ld+json"><?= json_encode($schema, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_UNESCAPED_SLASHES) ?></script>
 <?php endif; ?>
