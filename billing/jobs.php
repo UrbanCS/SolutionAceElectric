@@ -20,13 +20,20 @@ function readJob(string $key): array {
     return json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
 }
 
-function saleDocument(string $customerId, array $input, string $note, string $entity): array {
+function saleDocument(string $customerId, array $input, string $note, string $entity, string $number = ''): array {
     global $config;
     if (strlen($note) > 1000) throw new DomainException('Shorten the job description to 1,000 characters.');
     $customer = api('customer/'.id($customerId))['Customer'];
     if (empty($customer['Active'])) throw new DomainException('Choose an active customer.');
     $lines = salesLines($input, $config);
     $body = ['CustomerRef'=>['value'=>$customer['Id']], 'Line'=>$lines, 'GlobalTaxCalculation'=>'TaxExcluded'];
+    $number = trim($number);
+    if (customDocumentNumbers()) {
+        if (!preg_match('/\A[^\p{C}]{1,21}\z/u', $number)) throw new DomainException('Enter a document number of up to 21 characters.');
+        $body['DocNumber'] = $number;
+    } elseif ($number !== '') {
+        throw new DomainException('QuickBooks now assigns numbers automatically. Reopen the form to use its numbering.');
+    }
     if ($note !== '') $body['CustomerMemo'] = ['value'=>$note];
     foreach (['PrimaryEmailAddr'=>'BillEmail','CurrencyRef'=>'CurrencyRef'] as $from=>$to) {
         if (isset($customer[$from])) $body[$to] = $customer[$from];
@@ -68,7 +75,7 @@ function changeJob(string $action, string $key, array $input): string {
         }
         if ($action !== 'invoice-job' || !$job['revision']) throw new RuntimeException();
         if ($job['state'] === 'open') {
-            $job['payload'] = saleDocument($job['customer'], $job['lines'], $job['note'], 'Invoice');
+            $job['payload'] = saleDocument($job['customer'], $job['lines'], $job['note'], 'Invoice', $input['document_number'] ?? '');
             $job['state'] = 'issuing';
             $job['started'] = time();
             privateWrite($path, json_encode($job, JSON_THROW_ON_ERROR));
@@ -103,6 +110,7 @@ function jobPage(?string $key): void {
         echo '<a class="button" href="?a=view&amp;type=Invoice&amp;id='.esc($job['invoice']).'">View invoice</a>';
     } elseif (!empty($job['lines'])) {
         echo '<form method="post" action="?a=invoice-job&amp;id='.esc($job['id']).'">'.formToken()
+            .($job['state'] === 'open' ? documentNumberField('Invoice') : '')
             .'<input type="hidden" name="revision" value="'.esc($job['revision']).'"><button>'
             .($job['state'] === 'issuing' ? 'Resume invoice creation' : 'Create invoice from saved job').'</button></form>';
     }

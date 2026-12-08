@@ -58,6 +58,17 @@ function legacyNumbers(): array {
     return array_flip(json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR));
 }
 
+function customDocumentNumbers(): bool {
+    $setting = api('preferences')['Preferences']['SalesFormsPrefs']['CustomTxnNumbers'] ?? null;
+    if (!is_bool($setting)) throw new RuntimeException('QuickBooks numbering preferences are unavailable.');
+    return $setting;
+}
+
+function documentNumberField(string $entity): string {
+    if (!customDocumentNumbers()) return '';
+    return '<label>'.$entity.' number <input name="document_number" maxlength="21" required></label>';
+}
+
 function documentForm(string $entity, string $key, array $items, array $customers, ?array $job = null, array $taxCodes = []): void {
     global $config;
     $aliases = legacyNumbers();
@@ -67,6 +78,7 @@ function documentForm(string $entity, string $key, array $items, array $customer
     <h1><?= $isJob ? 'Job in progress' : 'New '.esc(strtolower($entity)) ?></h1>
     <form method="post" action="<?=esc($action)?>" id="document-form" data-estimate="<?=$entity === 'Estimate' ? '1' : '0'?>">
         <?=formToken()?><input type="hidden" name="key" value="<?=esc($key)?>">
+          <?= $isJob ? '' : documentNumberField($entity) ?>
         <label>Client <select name="customer" required><option value="">Choose a client</option>
             <?php foreach ($customers as $customer) { ?><option value="<?=esc($customer['Id'])?>" <?=($job['customer'] ?? '') === $customer['Id'] ? 'selected' : ''?>><?=esc($customer['DisplayName'])?></option><?php } ?>
         </select></label>
