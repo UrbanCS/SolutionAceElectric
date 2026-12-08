@@ -2,6 +2,8 @@
 
 Le dossier `billing/` se déploie à côté de Joomla dans `public_html` par le gestionnaire de fichiers DirectAdmin ou cPanel. Le portail utilise PHP 8.1 ou ultérieur, cURL, les sessions PHP et HTTPS. Son interface est en anglais comme le site. En l’absence de configuration, la page publique dirige les employés vers QuickBooks Online. Le client accède à sa facture via le lien personnel envoyé par QuickBooks.
 
+Le fichier `templates/webaction_ace/sppagebuilder/addons/aceheader/site.php` se déploie au même emplacement dans Joomla. Pour un visiteur, le bouton reprend le libellé et le lien configurés dans le module **Ace Electric — Site Header**. Après connexion à Joomla, il mène à `/billing/` et affiche **Billing** ou **Facturation** selon la langue du site. Le module utilise le réglage **Pas de cache**. L’accès employé aux données comptables conserve sa propre authentification Intuit.
+
 Les employés peuvent rechercher un article par code ou description, ajouter plusieurs lignes avec des quantités décimales et ajuster le prix avant taxe sur le document. L’historique donne accès aux PDF officiels de QuickBooks. Les chantiers s’ouvrent dans Projects, dans la société QuickBooks sélectionnée. Le calculateur permet d’estimer le coût des matériaux, la main-d’œuvre, les frais généraux et la marge brute, et de convertir pieds et mètres.
 
 Pour activer la recherche par ancien numéro Trade-Master, placer la table privée de correspondances vérifiées `legacy-items.json` à côté de `config.php` et renseigner `legacy_realm` avec le numéro de la société rapprochée. Le fichier JSON associe chaque ancien numéro au nom complet unique de l’article QuickBooks. Conserver les exports de clients, les prix et les correspondances hors du dépôt et de la racine Web.
