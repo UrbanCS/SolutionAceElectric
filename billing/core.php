@@ -58,3 +58,11 @@ function id($value): string {
     return $value;
 }
 function money($amount): string { return number_format((float)$amount,2,'.',','); }
+
+function pagination(?string $previous, ?string $next): void {
+    if ($previous === null && $next === null) return;
+    echo '<nav class="pagination" aria-label="Pagination">';
+    if ($previous !== null) echo '<a rel="prev" href="'.esc($previous).'">Previous</a>';
+    if ($next !== null) echo '<a rel="next" href="'.esc($next).'">Next</a>';
+    echo '</nav>';
+}

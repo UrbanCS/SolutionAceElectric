@@ -20,8 +20,8 @@ function purchasePage(?string $orderId): void {
             .esc($order['DocNumber'] ?? $order['Id']).' · '.esc($order['VendorRef']['name'] ?? '').'</a> · '.esc($order['TxnDate']).'</li>';
         echo '</ul>';
         if (!$orders) echo '<p>No purchase orders on this page.</p>';
-        if ($page > 1) echo '<a href="?a=purchases&amp;page='.($page-1).'">Previous</a> ';
-        if (count($orders) === 50) echo '<a href="?a=purchases&amp;page='.($page+1).'">Next</a>';
+        pagination($page > 1 ? '?a=purchases&page='.($page-1) : null,
+            count($orders) === 50 ? '?a=purchases&page='.($page+1) : null);
         return;
     }
     $order = api('purchaseorder/'.id($orderId))['PurchaseOrder'];

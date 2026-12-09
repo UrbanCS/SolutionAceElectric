@@ -76,7 +76,7 @@ function accessPage(bool $post): void {
     <?php if (!empty($_SESSION['access_notice'])) { echo '<p role="status">'.esc($_SESSION['access_notice']).'</p>'; unset($_SESSION['access_notice']); } ?>
     <section><h2>Employees</h2><ul><?php foreach (staffEmails() as $email) echo '<li>'.esc($email).'</li>'; ?></ul>
     <form method="post"><?=formToken()?><label>Verified Intuit email <input type="email" required name="email"></label>
-    <button name="change" value="employee">Grant employee access</button> <button name="change" value="remove-employee">Remove employee access</button></form></section>
+    <div class="actions"><button name="change" value="employee">Grant employee access</button><button name="change" value="remove-employee">Remove employee access</button></div></form></section>
     <section><h2>Client accounts</h2><form method="post"><?=formToken()?>
     <label>Client Zone user ID <input required name="website_id" pattern="[1-9][0-9]*"></label>
     <label>Confirmed billing email <input name="email" type="email" required></label>

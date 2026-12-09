@@ -122,8 +122,11 @@ function startEditor() {
         direction.setAttribute('aria-label', 'Wire conversion');
         direction.add(new Option('Feet to metres', 'ft'));
         direction.add(new Option('Metres to feet', 'm'));
-        conversion.append(direction);
-        command(conversion, 'Use converted quantity', () => {
+        const conversionActions = document.createElement('div');
+        conversionActions.className = 'actions';
+        conversionActions.append(direction);
+        conversion.append(conversionActions);
+        command(conversionActions, 'Use converted quantity', () => {
             if (!Number.isFinite(length.valueAsNumber) || !length.reportValidity()) return;
             const result = direction.value === 'ft' ? length.valueAsNumber * 0.3048 : length.valueAsNumber / 0.3048;
             qty.value = String(Number(result.toFixed(5)));

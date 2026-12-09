@@ -75,8 +75,8 @@ function clientInvoices($identity, ?array $emailGrant = null): void {
                 echo '<ul>';
                 foreach ($visible as $doc) echo '<li><a href="'.esc($route.'&invoice='.id($doc['Id'])).'">Invoice '.esc($doc['DocNumber'] ?? $doc['Id']).'</a> · '.esc($doc['TxnDate']).' · Balance '.money($doc['Balance']).' '.esc($doc['CurrencyRef']['value'] ?? '').'</li>';
                 echo '</ul>';
-                if ($page>1) echo '<a href="'.esc($route.'&p='.($page-1)).'">Previous</a> ';
-                if (count($rows)===50) echo '<a href="'.esc($route.'&p='.($page+1)).'">Next</a>';
+                pagination($page>1 ? $route.'&p='.($page-1) : null,
+                    count($rows)===50 ? $route.'&p='.($page+1) : null);
             }
         }
     } catch (Throwable $e) {
@@ -85,8 +85,8 @@ function clientInvoices($identity, ?array $emailGrant = null): void {
     }
     $body = ob_get_clean();
     ?><!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>My invoices | Ace Electric</title><link rel="stylesheet" href="/billing/billing.css">
+    <title>My invoices | Ace Electric</title><link rel="stylesheet" href="/billing/billing.css?v=<?=filemtime(__DIR__.'/billing.css')?>">
     <header><a href="/">Ace Electric Inc.</a></header><main><h1>My invoices</h1><?=$body?>
     <?php if ($emailGrant !== null) { ?><form method="post" action="invoices.php"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf" value="<?=esc($_SESSION['csrf'])?>"><button>Sign out</button></form><?php } ?>
-    <footer><a href="/billing/">Back to Billing</a> · <a href="mailto:gaetan@aceelectric.ca">Billing support</a></footer></main></html><?php
+    <footer><nav aria-label="Billing information"><a href="/billing/">Back to Billing</a><a href="mailto:gaetan@aceelectric.ca">Billing support</a></nav></footer></main></html><?php
 }

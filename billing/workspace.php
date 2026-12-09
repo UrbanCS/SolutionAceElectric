@@ -132,9 +132,10 @@ function inventoryPage(array $items): void {
       <td><?=isset($item['PurchaseCost']) ? money($item['PurchaseCost']) : '—'?></td>
       <td><?=isset($item['UnitPrice']) ? money($item['UnitPrice']) : '—'?></td></tr>
     <?php } ?></tbody></table></div>
-    <nav aria-label="Inventory pages"><?php foreach (['Previous'=>$page-1,'Next'=>$page+1] as $label=>$n) {
-        if ($n>=1 && $n<=$pages) echo '<a href="?'.esc(http_build_query(['a'=>'prices','q'=>$query,'page'=>$n])).'">'.$label.'</a>';
-    } ?></nav><button type="button" data-print>Print this page</button><?php
+    <div class="page-actions"><?php
+        $url = fn(int $n) => '?'.http_build_query(['a'=>'prices','q'=>$query,'page'=>$n]);
+        pagination($page > 1 ? $url($page-1) : null, $page < $pages ? $url($page+1) : null);
+    ?><button type="button" data-print>Print this page</button></div><?php
 }
 
 function calculator(): void {

@@ -60,7 +60,7 @@ $csrf = $_SESSION['csrf'];
 session_write_close();
 ?>
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>My invoices | Ace Electric</title><link rel="stylesheet" href="billing.css"><script defer src="invoice-link.js"></script>
+<title>My invoices | Ace Electric</title><link rel="stylesheet" href="billing.css?v=<?=filemtime(__DIR__.'/billing.css')?>"><script defer src="invoice-link.js"></script>
 <header><a href="/">Ace Electric Inc.</a></header><main><h1>My invoices</h1>
 <?php if ($message !== '') { ?><p role="status"><?=esc($message)?></p><?php } ?>
 <section id="request-link"><h2>Get a secure link</h2>
@@ -73,7 +73,7 @@ session_write_close();
 <input type="hidden" name="token"><button>View my invoices</button></form></section>
 <noscript><p>Enable JavaScript to open a private email link.</p></noscript>
 <p>Already have a Client Zone account? <a href="/index.php?option=com_users&amp;view=profile&amp;layout=billing">Sign in</a></p>
-<footer><a href="./">Back to Billing</a> · <a href="/index.php/contact">Contact Ace Electric</a></footer></main></html>
+<footer><nav aria-label="Billing information"><a href="./">Back to Billing</a><a href="/index.php/contact">Contact Ace Electric</a></nav></footer></main></html>
 <?php
 if ($delivery !== null) {
     // Return the same response for all addresses before looking up a customer or contacting the mail server.

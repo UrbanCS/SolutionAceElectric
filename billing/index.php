@@ -68,7 +68,7 @@ try {
         echo '<a class="no-print" href="./">Back to Billing</a>';
         calculator();
     } elseif (!$staff) { ?>
-<h1>Billing</h1><section><h2>View or pay your invoice</h2><p>Get a secure link by email to view your invoices, or sign in to Client Zone.</p><a class="button" href="invoices.php">My invoices</a> <a href="/index.php?option=com_users&amp;view=profile&amp;layout=billing">Client Zone sign-in</a> · <a href="/index.php/contact">Request a copy</a></section>
+<h1>Billing</h1><section><h2>View or pay your invoice</h2><p>Get a secure link by email to view your invoices, or sign in to Client Zone.</p><div class="actions"><a class="button" href="invoices.php">My invoices</a><a href="/index.php?option=com_users&amp;view=profile&amp;layout=billing">Client Zone sign-in</a><a href="/index.php/contact">Request a copy</a></div></section>
 <section><h2>Employee access</h2><p>Use your own Intuit account to open the Ace Electric workspace.</p><a class="button" href="<?= $config?'?a=login':'https://qbo.intuit.com/' ?>">Sign in with QuickBooks</a><?php if (!$config) { ?><details><summary>QuickBooks shortcuts</summary><div class="shortcuts"><a href="https://qbo.intuit.com/app/invoices">Invoices</a><a href="https://qbo.intuit.com/app/estimates">Estimates</a><a href="https://qbo.intuit.com/app/projects-list">Jobs in progress</a><a href="https://qbo.intuit.com/app/items">Inventory</a><a href="https://qbo.intuit.com/app/customers">Clients</a><a href="?a=calculator">Calculator</a></div></details><?php } ?></section>
 <?php } else {
     $entity=($_GET['type'] ?? '')==='Estimate'?'Estimate':'Invoice';
@@ -153,7 +153,8 @@ try {
         $page=max(1,min(100000,(int)($_GET['page'] ?? 1)));
         $rows=records($list,$page);
         ?><h1><?=esc(match($list){'Customer'=>'Clients','Item'=>'Price list',default=>$entity.'s'})?></h1><?php if ($list===$entity) { ?><a class="button" href="?a=new&amp;type=<?=$entity?>">New <?=$kind?></a><?php } ?><ul><?php foreach ($rows as $row) { ?><li><?php if ($list==='Customer') echo esc($row['DisplayName']); elseif ($list==='Item') echo esc($row['FullyQualifiedName']).' · '.money($row['UnitPrice'] ?? 0); else { ?><a href="?a=view&amp;type=<?=$entity?>&amp;id=<?=esc($row['Id'])?>"><?=esc($row['DocNumber'] ?? $row['Id'])?> · <?=esc($row['CustomerRef']['name'] ?? '')?></a> · <?=esc($row['TxnDate'])?> · <?=money($row['TotalAmt'])?><?php } ?></li><?php } ?></ul><?php if (!$rows) echo '<p>No records on this page.</p>';
-        foreach (['Previous'=>$page-1,'Next'=>$page+1] as $label=>$target) if ($target>0 && ($target<$page || count($rows)===50)) echo '<a href="?'.esc(http_build_query(['a'=>$action,'type'=>$entity,'page'=>$target])).'">'.$label.'</a> ';
+        $url = fn(int $n) => '?'.http_build_query(['a'=>$action,'type'=>$entity,'page'=>$n]);
+        pagination($page>1 ? $url($page-1) : null, count($rows)===50 ? $url($page+1) : null);
     }
 }
 } catch (Throwable $e) {
