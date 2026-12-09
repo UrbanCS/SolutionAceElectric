@@ -29,6 +29,7 @@ $labels = [
         'username' => 'Username', 'password' => 'Password',
         'show' => 'Show password', 'hide' => 'Hide password',
         'remember' => 'Remember me', 'submit' => 'Sign in',
+        'invoices' => 'View my invoices without an account',
         'reset' => 'Forgot your password?', 'remind' => 'Forgot your username?',
         'register' => 'Create an account',
     ],
@@ -36,6 +37,7 @@ $labels = [
         'username' => 'Identifiant', 'password' => 'Mot de passe',
         'show' => 'Afficher le mot de passe', 'hide' => 'Masquer le mot de passe',
         'remember' => 'Rester connecté', 'submit' => 'Se connecter',
+        'invoices' => 'Consulter mes factures sans compte',
         'reset' => 'Mot de passe oublié ?', 'remind' => 'Identifiant oublié ?',
         'register' => 'Créer un compte',
     ],
@@ -145,6 +147,7 @@ Text::script('JHIDEPASSWORD');
         <?php
             $usersConfig = ComponentHelper::getParams('com_users'); ?>
             <ul class="mod-login__options list-unstyled">
+                <li><a data-ace-text="invoices" href="/billing/invoices.php"><?= $label('invoices') ?></a></li>
                 <?php if ($params->get('showPasswordReset', 1)) : ?>
                 <li>
                     <a data-ace-text="reset" href="<?php echo Route::_('index.php?option=com_users&view=reset'); ?>">
