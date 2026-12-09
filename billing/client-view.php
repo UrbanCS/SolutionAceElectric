@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-defined('_JEXEC') or die;
+defined('_JEXEC') || defined('ACE_INVOICE_PORTAL') or die;
 require_once __DIR__.'/core.php';
 require_once __DIR__.'/access.php';
 
@@ -17,28 +17,35 @@ function clientPaymentUrl(array $invoice): ?string {
     return preg_match('/(?:^|\.)intuit\.(?:com|ca)$/D',$host) ? $url : null;
 }
 
-function clientInvoices($identity): void {
+function visibleClientInvoice(array $doc, string $customer, ?string $recipient): bool {
+    return clientOwnsInvoice($doc, $customer) && ($recipient === null ||
+        hash_equals($recipient, hash('sha256', strtolower(trim($doc['BillEmail']['Address'] ?? '')))));
+}
+
+function clientInvoices($identity, ?array $emailGrant = null): void {
     header('Cache-Control: private, no-store');
     header('Referrer-Policy: no-referrer');
-    header("Content-Security-Policy: default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     header('X-Content-Type-Options: nosniff');
-    $route = '/index.php?option=com_users&view=profile&layout=billing';
+    $route = $emailGrant === null ? '/index.php?option=com_users&view=profile&layout=billing' : 'invoices.php?view=history';
     ob_start();
     try {
         $userId = (string)($identity->id ?? '');
-        $mapping = empty($identity->guest) && !empty($userId) ? (accessList()['clients'][$userId] ?? null) : null;
+        $mapping = $emailGrant ?? (empty($identity->guest) && !empty($userId) ? (accessList()['clients'][$userId] ?? null) : null);
         $email = strtolower(trim($identity->email ?? ''));
-        if (!$mapping || !$email || !hash_equals($mapping['email'],hash('sha256',$email))) {
+        if ($emailGrant === null && (!$mapping || !$email || !hash_equals($mapping['email'],hash('sha256',$email)))) {
             echo '<p>Ask Ace Electric to link your Client Zone account to your billing account.</p>';
             if (!empty($userId) && empty($identity->guest)) echo '<p>Your Client Zone user ID: '.esc($userId).'</p>';
         } else {
             $customer = id($mapping['id']);
             $live = api('customer/'.$customer)['Customer'];
-            if (empty($live['Active']) || $email !== strtolower(trim($live['PrimaryEmailAddr']['Address'] ?? ''))) throw new DomainException();
+            $liveEmail = strtolower(trim($live['PrimaryEmailAddr']['Address'] ?? ''));
+            if (empty($live['Active']) || $liveEmail === '' || !hash_equals($mapping['email'],hash('sha256',$liveEmail))) throw new DomainException();
+            $recipient = $emailGrant['email'] ?? null;
             if (isset($_GET['invoice'])) {
                 $docId = id($_GET['invoice']);
                 $doc = api('invoice/'.$docId.'?include=invoiceLink')['Invoice'];
-                if (!clientOwnsInvoice($doc,$customer)) throw new DomainException();
+                if (!visibleClientInvoice($doc,$customer,$recipient)) throw new DomainException();
                 if (($_GET['download'] ?? '') === 'pdf') {
                     $pdf = responseBody(companyUrl('invoice/'.$docId.'/pdf'), ['Authorization: Bearer '.companyToken(),'Accept: application/pdf']);
                     if (!str_starts_with($pdf,'%PDF-')) throw new RuntimeException();
@@ -63,7 +70,7 @@ function clientInvoices($identity): void {
                 $offset = ($page-1)*50 + 1;
                 $query = "SELECT * FROM Invoice WHERE CustomerRef = '$customer' ORDERBY TxnDate DESC STARTPOSITION $offset MAXRESULTS 50";
                 $rows = api('query?query='.rawurlencode($query))['QueryResponse']['Invoice'] ?? [];
-                $visible = array_filter($rows,fn($doc)=>clientOwnsInvoice($doc,$customer));
+                $visible = array_filter($rows,fn($doc)=>visibleClientInvoice($doc,$customer,$recipient));
                 if (!$visible) echo '<p>No delivered invoices on this page.</p>';
                 echo '<ul>';
                 foreach ($visible as $doc) echo '<li><a href="'.esc($route.'&invoice='.id($doc['Id'])).'">Invoice '.esc($doc['DocNumber'] ?? $doc['Id']).'</a> · '.esc($doc['TxnDate']).' · Balance '.money($doc['Balance']).' '.esc($doc['CurrencyRef']['value'] ?? '').'</li>';
@@ -80,5 +87,6 @@ function clientInvoices($identity): void {
     ?><!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>My invoices | Ace Electric</title><link rel="stylesheet" href="/billing/billing.css">
     <header><a href="/">Ace Electric Inc.</a></header><main><h1>My invoices</h1><?=$body?>
+    <?php if ($emailGrant !== null) { ?><form method="post" action="invoices.php"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf" value="<?=esc($_SESSION['csrf'])?>"><button>Sign out</button></form><?php } ?>
     <footer><a href="/billing/">Back to Billing</a> · <a href="mailto:gaetan@aceelectric.ca">Billing support</a></footer></main></html><?php
 }

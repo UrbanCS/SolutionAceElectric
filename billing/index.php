@@ -68,7 +68,7 @@ try {
         echo '<a class="no-print" href="./">Back to Billing</a>';
         calculator();
     } elseif (!$staff) { ?>
-<h1>Billing</h1><section><h2>View or pay your invoice</h2><p>Sign in to Client Zone to see delivered invoices linked to your account, or open the private link in your invoice email.</p><a class="button" href="/index.php?option=com_users&amp;view=profile&amp;layout=billing">My invoices</a> <a href="/index.php/contact">Request a copy</a></section>
+<h1>Billing</h1><section><h2>View or pay your invoice</h2><p>Get a secure link by email to view your invoices, or sign in to Client Zone.</p><a class="button" href="invoices.php">My invoices</a> <a href="/index.php?option=com_users&amp;view=profile&amp;layout=billing">Client Zone sign-in</a> · <a href="/index.php/contact">Request a copy</a></section>
 <section><h2>Employee access</h2><p>Use your own Intuit account to open the Ace Electric workspace.</p><a class="button" href="<?= $config?'?a=login':'https://qbo.intuit.com/' ?>">Sign in with QuickBooks</a><?php if (!$config) { ?><details><summary>QuickBooks shortcuts</summary><div class="shortcuts"><a href="https://qbo.intuit.com/app/invoices">Invoices</a><a href="https://qbo.intuit.com/app/estimates">Estimates</a><a href="https://qbo.intuit.com/app/projects-list">Jobs in progress</a><a href="https://qbo.intuit.com/app/items">Inventory</a><a href="https://qbo.intuit.com/app/customers">Clients</a><a href="?a=calculator">Calculator</a></div></details><?php } ?></section>
 <?php } else {
     $entity=($_GET['type'] ?? '')==='Estimate'?'Estimate':'Invoice';
