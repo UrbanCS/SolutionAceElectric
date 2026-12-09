@@ -59,6 +59,15 @@ function id($value): string {
 }
 function money($amount): string { return number_format((float)$amount,2,'.',','); }
 
+function billingHeader(): void {
+    ?>
+<header class="billing-header"><div class="billing-brand">
+    <a href="/"><img src="/templates/webaction_ace/assets/logo-header.png" width="319" height="113" alt="Ace Electric Inc. home"></a>
+    <a class="billing-home" href="/billing/">Billing</a>
+</div></header>
+    <?php
+}
+
 function pagination(?string $previous, ?string $next): void {
     if ($previous === null && $next === null) return;
     echo '<nav class="pagination" aria-label="Pagination">';

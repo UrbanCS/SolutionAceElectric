@@ -3,6 +3,22 @@
 const one = selector => document.querySelector(selector);
 const cents = value => Math.round((value + Number.EPSILON) * 100) / 100;
 
+const moreTools = one('.workspace-more');
+if (moreTools) {
+    document.addEventListener('click', event => {
+        if (moreTools.open && !moreTools.contains(event.target)) moreTools.open = false;
+    });
+    moreTools.addEventListener('focusout', event => {
+        if (event.relatedTarget && !moreTools.contains(event.relatedTarget)) moreTools.open = false;
+    });
+    moreTools.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && moreTools.open) {
+            moreTools.open = false;
+            moreTools.querySelector('summary').focus();
+        }
+    });
+}
+
 function bidAmounts(materials, hours, hourly, overheadRate, marginRate, taxRate) {
     const cost = cents(materials + hours * hourly);
     const overhead = cents(cost * overheadRate / 100);

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 ini_set('display_errors','0');
-header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('Cache-Control: no-store, no-cache');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
@@ -116,7 +116,7 @@ try {
         unset($_SESSION['forms'][$key], $_SESSION['pending'][$key]);
         go('?a=view&type='.$entity.'&id='.$docId);
     }
-    ?><nav aria-label="Billing workspace"><a href="./">Invoices</a><a href="?type=Estimate">Estimates</a><a href="?a=clients">Clients</a><a href="?a=prices">Inventory &amp; prices</a><a href="?a=jobs">Jobs in progress</a><a href="?a=purchases">Purchase orders</a><a href="?a=calculator">Calculator</a><?php if ($_SESSION['email'] === $config['admin']) { ?><a href="?a=access">Billing access</a><?php } ?><form method="post" action="?a=logout"><?=formToken()?><button>Sign out</button></form></nav><?php
+    workspaceNavigation($action, $entity, $_SESSION['email'] === $config['admin']);
     if ($action==='new' || $action==='view') {
         $key=bin2hex(random_bytes(16));
         $_SESSION['forms']=array_slice($_SESSION['forms'] ?? [],-19,null,true);
@@ -152,7 +152,13 @@ try {
         $list=match($action){'clients'=>'Customer','prices'=>'Item',default=>$entity};
         $page=max(1,min(100000,(int)($_GET['page'] ?? 1)));
         $rows=records($list,$page);
-        ?><h1><?=esc(match($list){'Customer'=>'Clients','Item'=>'Price list',default=>$entity.'s'})?></h1><?php if ($list===$entity) { ?><a class="button" href="?a=new&amp;type=<?=$entity?>">New <?=$kind?></a><?php } ?><ul><?php foreach ($rows as $row) { ?><li><?php if ($list==='Customer') echo esc($row['DisplayName']); elseif ($list==='Item') echo esc($row['FullyQualifiedName']).' · '.money($row['UnitPrice'] ?? 0); else { ?><a href="?a=view&amp;type=<?=$entity?>&amp;id=<?=esc($row['Id'])?>"><?=esc($row['DocNumber'] ?? $row['Id'])?> · <?=esc($row['CustomerRef']['name'] ?? '')?></a> · <?=esc($row['TxnDate'])?> · <?=money($row['TotalAmt'])?><?php } ?></li><?php } ?></ul><?php if (!$rows) echo '<p>No records on this page.</p>';
+        ?><div class="list-heading">
+            <h1><?=esc(match($list){'Customer'=>'Clients','Item'=>'Price list',default=>$entity.'s'})?></h1>
+            <div class="document-actions no-print">
+                <a class="button<?= $list === 'Estimate' ? ' secondary-action' : '' ?>" href="?a=new&amp;type=Invoice">New invoice</a>
+                <a class="button<?= $list === 'Estimate' ? '' : ' secondary-action' ?>" href="?a=new&amp;type=Estimate">New estimate</a>
+            </div>
+        </div><ul><?php foreach ($rows as $row) { ?><li><?php if ($list==='Customer') echo esc($row['DisplayName']); elseif ($list==='Item') echo esc($row['FullyQualifiedName']).' · '.money($row['UnitPrice'] ?? 0); else { ?><a href="?a=view&amp;type=<?=$entity?>&amp;id=<?=esc($row['Id'])?>"><?=esc($row['DocNumber'] ?? $row['Id'])?> · <?=esc($row['CustomerRef']['name'] ?? '')?></a> · <?=esc($row['TxnDate'])?> · <?=money($row['TotalAmt'])?><?php } ?></li><?php } ?></ul><?php if (!$rows) echo '<p>No records on this page.</p>';
         $url = fn(int $n) => '?'.http_build_query(['a'=>$action,'type'=>$entity,'page'=>$n]);
         pagination($page>1 ? $url($page-1) : null, count($rows)===50 ? $url($page+1) : null);
     }
@@ -164,10 +170,10 @@ try {
     echo '<h1>Billing request unavailable</h1><p>'.($e instanceof DomainException ? esc($e->getMessage()) : 'Check your access and the information entered. If you submitted a document, check its history before trying again.').'</p><a href="./">Return to billing</a>';
 }
 $content=ob_get_clean();
-?><!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Billing | Ace Electric Inc.</title><link rel="stylesheet" href="billing.css?v=<?=filemtime(__DIR__.'/billing.css')?>"><script defer src="workspace.js?v=<?=filemtime(__DIR__.'/workspace.js')?>"></script><header><a href="/">Ace Electric Inc.</a></header><main><?=$content?>
+?><!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Billing | Ace Electric Inc.</title><link rel="stylesheet" href="billing.css?v=<?=filemtime(__DIR__.'/billing.css')?>"><script defer src="workspace.js?v=<?=filemtime(__DIR__.'/workspace.js')?>"></script><?php billingHeader(); ?><main><?=$content?>
 <footer class="no-print"><nav aria-label="Billing information">
-    <a href="privacy.html">Privacy notice</a>
-    <a href="terms.html">Terms of use</a>
+    <a href="privacy.html?v=<?=filemtime(__DIR__.'/privacy.html')?>">Privacy notice</a>
+    <a href="terms.html?v=<?=filemtime(__DIR__.'/terms.html')?>">Terms of use</a>
     <a href="mailto:gaetan@aceelectric.ca">Billing support</a>
 </nav></footer>
 </main></html>

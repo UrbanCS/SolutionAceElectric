@@ -8,7 +8,7 @@ header('Cache-Control: private, no-store');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 header('X-Robots-Tag: noindex, nofollow');
-header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 session_name('AceInvoiceCustomer');
 session_start(['cookie_secure'=>true,'cookie_httponly'=>true,'cookie_samesite'=>'Lax',
     'cookie_path'=>$_SERVER['SCRIPT_NAME'],'use_strict_mode'=>true,'use_only_cookies'=>true]);
@@ -61,7 +61,7 @@ session_write_close();
 ?>
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>My invoices | Ace Electric</title><link rel="stylesheet" href="billing.css?v=<?=filemtime(__DIR__.'/billing.css')?>"><script defer src="invoice-link.js"></script>
-<header><a href="/">Ace Electric Inc.</a></header><main><h1>My invoices</h1>
+<?php billingHeader(); ?><main><h1>My invoices</h1>
 <?php if ($message !== '') { ?><p role="status"><?=esc($message)?></p><?php } ?>
 <section id="request-link"><h2>Get a secure link</h2>
 <p>Enter the billing email address where you receive your Ace Electric invoices.</p>

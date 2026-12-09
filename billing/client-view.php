@@ -25,7 +25,7 @@ function visibleClientInvoice(array $doc, string $customer, ?string $recipient):
 function clientInvoices($identity, ?array $emailGrant = null): void {
     header('Cache-Control: private, no-store');
     header('Referrer-Policy: no-referrer');
-    header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    header("Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     header('X-Content-Type-Options: nosniff');
     $route = $emailGrant === null ? '/index.php?option=com_users&view=profile&layout=billing' : 'invoices.php?view=history';
     ob_start();
@@ -86,7 +86,7 @@ function clientInvoices($identity, ?array $emailGrant = null): void {
     $body = ob_get_clean();
     ?><!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>My invoices | Ace Electric</title><link rel="stylesheet" href="/billing/billing.css?v=<?=filemtime(__DIR__.'/billing.css')?>">
-    <header><a href="/">Ace Electric Inc.</a></header><main><h1>My invoices</h1><?=$body?>
+    <?php billingHeader(); ?><main><h1>My invoices</h1><?=$body?>
     <?php if ($emailGrant !== null) { ?><form method="post" action="invoices.php"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf" value="<?=esc($_SESSION['csrf'])?>"><button>Sign out</button></form><?php } ?>
     <footer><nav aria-label="Billing information"><a href="/billing/">Back to Billing</a><a href="mailto:gaetan@aceelectric.ca">Billing support</a></nav></footer></main></html><?php
 }

@@ -1,6 +1,50 @@
 <?php
 declare(strict_types=1);
 
+function workspaceNavigation(string $action, string $entity, bool $admin): void {
+    $section = match ($action) {
+        '', 'new', 'view' => $entity,
+        'job' => 'jobs',
+        'review-price' => 'purchases',
+        default => $action,
+    };
+    $primary = [
+        'Invoice' => ['Invoices', './'],
+        'Estimate' => ['Estimates', '?type=Estimate'],
+        'clients' => ['Clients', '?a=clients'],
+    ];
+    $more = [
+        'prices' => ['Inventory & prices', '?a=prices'],
+        'jobs' => ['Jobs in progress', '?a=jobs'],
+        'purchases' => ['Purchase orders', '?a=purchases'],
+        'calculator' => ['Calculator', '?a=calculator'],
+    ];
+    if ($admin) $more['access'] = ['Billing access', '?a=access'];
+
+    $links = static function (array $items) use ($section, $action): void {
+        foreach ($items as $key => [$label, $href]) {
+            $current = '';
+            if ($section === $key) {
+                $current = in_array($action, ['new', 'view', 'job', 'review-price'], true)
+                    ? ' aria-current="location"' : ' aria-current="page"';
+            }
+            echo '<a href="'.esc($href).'"'.$current.'>'.esc($label).'</a>';
+        }
+    };
+    ?>
+    <nav class="workspace-nav" aria-label="Billing workspace">
+        <?php $links($primary); ?>
+        <details class="workspace-more">
+            <summary>More</summary>
+            <div class="workspace-menu">
+                <?php $links($more); ?>
+                <form method="post" action="?a=logout"><?=formToken()?><button>Sign out</button></form>
+            </div>
+        </details>
+    </nav>
+    <?php
+}
+
 function billable(array $item): bool {
     return ($item['Active'] ?? false) && in_array($item['Type'] ?? '', ['Inventory', 'NonInventory', 'Service'], true);
 }
