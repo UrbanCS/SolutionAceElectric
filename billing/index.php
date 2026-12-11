@@ -16,8 +16,80 @@ require_once __DIR__.'/workspace.php';
 require_once __DIR__.'/access.php';
 require_once __DIR__.'/jobs.php';
 require_once __DIR__.'/purchases.php';
-$staff=isset($_SESSION['email']) && in_array($_SESSION['email'],staffEmails(),true) && ($_SESSION['until'] ?? 0)>time();
-$staff = $staff && hash_equals(connectionContext(), $_SESSION['company'] ?? '');
+
+// Only fixed support codes may leave the callback. Never forward the OAuth response or exception text.
+function signInErrorPage(mixed $reference): void {
+    $help = [
+        'QB-00' => 'Start a new sign-in from Billing. If the problem continues, contact your Billing administrator.',
+        'QB-01' => 'Your sign-in session is no longer available. Allow cookies for this site and start again in the same browser.',
+        'QB-02' => 'This sign-in does not match your latest request. Close other Billing tabs and start again here.',
+        'QB-03' => 'Intuit did not grant permission. Start again and review the permissions in Intuit.',
+        'QB-04' => 'Intuit did not complete the sign-in request. Start again from Billing.',
+        'QB-05' => 'Billing could not complete authorization with Intuit. Start a new sign-in instead of reopening a previous link.',
+        'QB-06' => 'Billing could not retrieve your Intuit profile. Try again in a few minutes.',
+        'QB-07' => 'Intuit did not return an email address. Check the email in your Intuit account settings.',
+        'QB-08' => 'Intuit did not confirm that your email is verified. Check your email verification in your Intuit account settings.',
+        'QB-09' => 'The verified email for this Intuit account does not match an authorized employee. Check your account or contact your Billing administrator.',
+        'QB-10' => 'Billing could not check employee access. Contact your Billing administrator.',
+        'QB-11' => 'Only the Billing administrator can connect a company. For employee access, use Sign in with QuickBooks.',
+        'QB-12' => 'The company selection could not be confirmed. Ask your Billing administrator to check the QuickBooks company.',
+        'QB-13' => 'Billing could not save the company connection. Contact your Billing administrator.',
+        'QB-14' => 'Billing could not start your secure session. Try again in a few minutes.',
+        'QB-15' => 'Intuit did not provide an email verification status. Check your Intuit profile and contact your Billing administrator.',
+    ];
+    if (!is_string($reference) || !isset($help[$reference])) $reference = 'QB-00';
+    http_response_code(400);
+    ?>
+    <h1>QuickBooks sign-in incomplete</h1>
+    <section aria-labelledby="sign-in-code">
+        <h2 id="sign-in-code">Support code <?=esc($reference)?></h2>
+        <p><?=esc($help[$reference])?></p>
+        <p>For help, share only the support code with your Billing administrator. Never share your password or sign-in link.</p>
+        <div class="actions"><a class="button" href="?a=login">Sign in with QuickBooks</a><a href="./">Return to Billing</a></div>
+    </section>
+    <?php
+}
+
+function completeIntuitSignIn(): never {
+    global $config, $sandbox;
+    $state = $_SESSION['state'] ?? null;
+    $flow = $_SESSION['flow'] ?? '';
+    $returnTo = $_SESSION['after_login'] ?? './';
+    unset($_SESSION['state'], $_SESSION['flow'], $_SESSION['after_login']);
+    if (!$state || !in_array($flow, ['login','connect'], true)) go('?a=callback-error&ref=QB-01');
+    if (!is_string($_GET['state'] ?? null) || !hash_equals($state, $_GET['state'])) go('?a=callback-error&ref=QB-02');
+    if (($_GET['error'] ?? null) === 'access_denied') go('?a=callback-error&ref=QB-03');
+    if (isset($_GET['error']) || !is_string($_GET['code'] ?? null) || $_GET['code'] === '') go('?a=callback-error&ref=QB-04');
+
+    $stage = 'QB-05';
+    try {
+        $data = token(['grant_type'=>'authorization_code','code'=>$_GET['code'],'redirect_uri'=>$config['callback']]);
+        if (!is_string($data['access_token'] ?? null) || $data['access_token'] === '') go('?a=callback-error&ref=QB-05');
+        $stage = 'QB-06';
+        $identity = request('https://'.($sandbox?'sandbox-':'').'accounts.platform.intuit.com/v1/openid_connect/userinfo',
+            ['Authorization: Bearer '.$data['access_token'],'Accept: application/json']);
+        if (!is_string($identity['email'] ?? null) || $identity['email'] === '') go('?a=callback-error&ref=QB-07');
+        $email = strtolower($identity['email']);
+        $verified = $identity['emailVerified'] ?? $identity['email_verified'] ?? null;
+        if ($verified === null) go('?a=callback-error&ref=QB-15');
+        if (!filter_var($verified, FILTER_VALIDATE_BOOLEAN)) go('?a=callback-error&ref=QB-08');
+        $stage = 'QB-10';
+        if (!in_array($email, staffEmails(), true)) go('?a=callback-error&ref=QB-09');
+        if ($flow === 'connect') {
+            if ($email !== $config['admin']) go('?a=callback-error&ref=QB-11');
+            if (($_GET['realmId'] ?? '') !== $config['realm']) go('?a=callback-error&ref=QB-12');
+            $stage = 'QB-13';
+            companyToken($data);
+        }
+        $stage = 'QB-14';
+        if (!session_regenerate_id(true)) go('?a=callback-error&ref=QB-14');
+        $_SESSION = ['email'=>$email,'company'=>connectionContext(),'until'=>time()+3600,'csrf'=>bin2hex(random_bytes(32))];
+        go($returnTo);
+    } catch (Throwable $e) {
+        go('?a=callback-error&ref='.$stage);
+    }
+}
+
 ob_start();
 try {
     if ($_SERVER['REQUEST_METHOD']==='POST' && (!isset($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'],$_POST['csrf'] ?? ''))) throw new RuntimeException();
@@ -27,26 +99,12 @@ try {
         $_SESSION['after_login'] = $action === 'login' && ($_GET['next'] ?? '') === 'disconnect' ? '?a=disconnect' : './';
         go('https://appcenter.intuit.com/connect/oauth2?'.http_build_query(['client_id'=>$config['id'],'redirect_uri'=>$config['callback'],'response_type'=>'code','scope'=>$action==='connect'?'openid email com.intuit.quickbooks.accounting':'openid email','state'=>$_SESSION['state']]));
     }
-    if ($config && $action==='callback') {
-        $state=$_SESSION['state'] ?? null;
-        $flow=$_SESSION['flow'] ?? '';
-        unset($_SESSION['state'],$_SESSION['flow']);
-        if (!$state || !hash_equals($state,$_GET['state'] ?? '')) throw new RuntimeException();
-        $data=token(['grant_type'=>'authorization_code','code'=>$_GET['code'] ?? '','redirect_uri'=>$config['callback']]);
-        $identity=request('https://'.($sandbox?'sandbox-':'').'accounts.platform.intuit.com/v1/openid_connect/userinfo',['Authorization: Bearer '.$data['access_token'],'Accept: application/json']);
-        $email=strtolower($identity['email'] ?? '');
-        if (!filter_var($identity['emailVerified'] ?? $identity['email_verified'] ?? false,FILTER_VALIDATE_BOOLEAN) || !in_array($email,staffEmails(),true)) throw new RuntimeException();
-        if ($flow==='connect') {
-            if ($email!==$config['admin'] || ($_GET['realmId'] ?? '')!==$config['realm']) throw new RuntimeException();
-            companyToken($data);
-        }
-        $returnTo = $_SESSION['after_login'] ?? './';
-        session_regenerate_id(true);
-        $_SESSION=['email'=>$email,'company'=>connectionContext(),'until'=>time()+3600,'csrf'=>bin2hex(random_bytes(32))];
-        go($returnTo);
-    }
-    if ($action === 'callback-error') throw new DomainException('QuickBooks sign-in could not be completed. Verify your company and account, then try again.');
-    if ($action === 'disconnect') {
+    if ($config && $action === 'callback') completeIntuitSignIn();
+    $staff = $action !== 'callback-error' && isset($_SESSION['email']) && in_array($_SESSION['email'],staffEmails(),true) && ($_SESSION['until'] ?? 0)>time();
+    $staff = $staff && hash_equals(connectionContext(), $_SESSION['company'] ?? '');
+    if ($action === 'callback-error') {
+        signInErrorPage($_GET['ref'] ?? null);
+    } elseif ($action === 'disconnect') {
         echo '<h1>Disconnect QuickBooks</h1>';
         if (!$config || !is_file($private.'/connection.json')) {
             echo '<p>Billing has no active company connection.</p>';

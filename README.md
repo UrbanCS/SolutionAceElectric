@@ -27,3 +27,21 @@ Le lien **Client Zone sign-in** conserve l’accès par compte Joomla. Déployer
 Les coordonnées bancaires et les cartes sont saisies chez Intuit. Aucun formulaire public ne recherche une facture par numéro ou courriel.
 
 La connexion nécessite l’extension PHP OpenSSL. Billing chiffre les jetons avec AES-256-GCM. La clé et le fichier chiffré sont créés dans le répertoire privé. Les sauvegardes doivent protéger ces deux fichiers ainsi que la configuration. L’administrateur peut révoquer l’accès des employés au compte connecté depuis `/billing/?a=disconnect`. Les factures et les clients demeurent dans QuickBooks.
+
+## Diagnostic de la connexion des employés
+
+L’employé ouvre **Billing → Sign in with QuickBooks** sans compte Joomla. En cas de refus, demander uniquement le **Support code** affiché. Ne jamais demander le lien de retour d’Intuit, le mot de passe ou un code de vérification. La référence indique une étape du parcours et ne permet ni d’identifier la personne ni de se connecter.
+
+| Code | Vérification à faire |
+| --- | --- |
+| QB-00 | Ancienne page d’erreur ou référence inconnue. Recommencer depuis Billing. |
+| QB-01 / QB-02 | Session absente ou demande différente de la dernière tentative. Refaire le parcours dans un seul onglet avec les témoins du site activés. |
+| QB-03 / QB-04 | Autorisation refusée ou réponse Intuit sans code utilisable. Reprendre la connexion. |
+| QB-05 / QB-06 | Échec de l’échange avec Intuit ou de la lecture du profil. Vérifier le service et la configuration si le problème persiste. |
+| QB-07 / QB-08 / QB-15 | Courriel absent, vérification non confirmée ou statut de vérification absent du profil reçu. Vérifier le courriel dans le compte Intuit. |
+| QB-09 | Le courriel vérifié reçu ne figure pas dans les accès employés. Comparer le courriel du profil Intuit avec **Billing access → Employees**. |
+| QB-10 | Impossible de lire la liste des employés. Vérifier le stockage privé. |
+| QB-11 / QB-12 / QB-13 | Raccordement de société uniquement. Vérifier respectivement l’administrateur, la société sélectionnée ou l’enregistrement de la connexion. |
+| QB-14 | Échec de l’ouverture de session. Vérifier le fonctionnement des sessions PHP. |
+
+Pour reproduire les parcours avec des comptes fictifs, exécuter `node tests/sign-in.cjs` avec Node 20 ou plus récent et PHP CLI 8.1 ou plus récent. Définir `PHP_BINARY` si PHP est hors du PATH. Le test lance un serveur local temporaire avec PHP sans cURL et simule Intuit. Seul `billing/index.php` doit être mis à jour sur l’hébergement pour ce diagnostic.
