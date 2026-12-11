@@ -42,12 +42,13 @@ function records(string $entity,int $page=1): array {
     $result=api('query?query='.rawurlencode("SELECT * FROM $entity$order STARTPOSITION $offset MAXRESULTS 50"));
     return $result['QueryResponse'][$entity] ?? [];
 }
-function catalog(string $entity): array {
+function catalog(string $entity, bool $includeInactive = false): array {
     if (!in_array($entity, ['Item', 'Customer', 'TaxCode'], true)) throw new LogicException();
+    $where = $includeInactive && $entity === 'Customer' ? ' WHERE Active IN (true, false)' : '';
     $all = [];
     for ($offset = 1; ; $offset += 1000) {
         $order = $entity === 'TaxCode' ? '' : ' ORDERBY Id';
-        $query = "SELECT * FROM $entity$order STARTPOSITION $offset MAXRESULTS 1000";
+        $query = "SELECT * FROM $entity$where$order STARTPOSITION $offset MAXRESULTS 1000";
         $rows = api('query?query='.rawurlencode($query))['QueryResponse'][$entity] ?? [];
         foreach ($rows as $row) $all[$row['Id']] = $row;
         if (count($rows) < 1000) return $all;

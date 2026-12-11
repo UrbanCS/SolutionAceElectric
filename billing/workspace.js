@@ -64,7 +64,7 @@ function startEditor() {
         const found = exact.concat(partial);
         matches.replaceChildren();
         for (const item of found.slice(0, 50)) {
-            const label = [item.legacy && '#' + item.legacy, item.name, item.description].filter(Boolean).join(' · ');
+            const label = [item.name, item.legacy && '#' + item.legacy, item.description].filter(Boolean).join(' · ');
             matches.add(new Option(label, item.id));
         }
         if (found.length) matches.selectedIndex = 0;

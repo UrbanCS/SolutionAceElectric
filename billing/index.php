@@ -207,18 +207,24 @@ try {
         echo '<a class="button no-print" href="?a=pdf&amp;type='.$entity.'&amp;id='.$docId.'">Download PDF to print</a>';
         if (!empty($doc['CustomerMemo']['value'])) echo '<p>'.esc($doc['CustomerMemo']['value']).'</p>';
     } else {
-        $list=match($action){'clients'=>'Customer','prices'=>'Item',default=>$entity};
-        $page=max(1,min(100000,(int)($_GET['page'] ?? 1)));
-        $rows=records($list,$page);
         ?><div class="list-heading">
-            <h1><?=esc(match($list){'Customer'=>'Clients','Item'=>'Price list',default=>$entity.'s'})?></h1>
+            <h1><?=esc($action === 'clients' ? 'Clients' : $entity.'s')?></h1>
             <div class="document-actions no-print">
                 <a class="button<?= $list === 'Estimate' ? ' secondary-action' : '' ?>" href="?a=new&amp;type=Invoice">New invoice</a>
                 <a class="button<?= $list === 'Estimate' ? '' : ' secondary-action' ?>" href="?a=new&amp;type=Estimate">New estimate</a>
             </div>
-        </div><ul><?php foreach ($rows as $row) { ?><li><?php if ($list==='Customer') echo esc($row['DisplayName']); elseif ($list==='Item') echo esc($row['FullyQualifiedName']).' · '.money($row['UnitPrice'] ?? 0); else { ?><a href="?a=view&amp;type=<?=$entity?>&amp;id=<?=esc($row['Id'])?>"><?=esc($row['DocNumber'] ?? $row['Id'])?> · <?=esc($row['CustomerRef']['name'] ?? '')?></a> · <?=esc($row['TxnDate'])?> · <?=money($row['TotalAmt'])?><?php } ?></li><?php } ?></ul><?php if (!$rows) echo '<p>No records on this page.</p>';
-        $url = fn(int $n) => '?'.http_build_query(['a'=>$action,'type'=>$entity,'page'=>$n]);
-        pagination($page>1 ? $url($page-1) : null, count($rows)===50 ? $url($page+1) : null);
+        </div><?php
+        if ($action === 'clients') {
+            $includeInactive = ($_GET['inactive'] ?? '') === '1';
+            clientDirectory(catalog('Customer', $includeInactive), $includeInactive);
+        } else {
+            $page=max(1,min(100000,(int)($_GET['page'] ?? 1)));
+            $rows=records($entity,$page);
+            ?><ul><?php foreach ($rows as $row) { ?><li><a href="?a=view&amp;type=<?=$entity?>&amp;id=<?=esc($row['Id'])?>"><?=esc($row['DocNumber'] ?? $row['Id'])?> · <?=esc($row['CustomerRef']['name'] ?? '')?></a> · <?=esc($row['TxnDate'])?> · <?=money($row['TotalAmt'])?></li><?php } ?></ul><?php
+            if (!$rows) echo '<p>No records on this page.</p>';
+            $url = fn(int $n) => '?'.http_build_query(['a'=>$action,'type'=>$entity,'page'=>$n]);
+            pagination($page>1 ? $url($page-1) : null, count($rows)===50 ? $url($page+1) : null);
+        }
     }
 }
 } catch (Throwable $e) {

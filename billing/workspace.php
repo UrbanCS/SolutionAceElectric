@@ -49,6 +49,58 @@ function billable(array $item): bool {
     return ($item['Active'] ?? false) && in_array($item['Type'] ?? '', ['Inventory', 'NonInventory', 'Service'], true);
 }
 
+function catalogTextKey(string $text): string {
+    // Keep French names searchable on hosts both with and without PHP intl.
+    $text = strtr($text, [
+        'À'=>'a','Â'=>'a','Ä'=>'a','à'=>'a','â'=>'a','ä'=>'a','Ç'=>'c','ç'=>'c',
+        'É'=>'e','È'=>'e','Ê'=>'e','Ë'=>'e','é'=>'e','è'=>'e','ê'=>'e','ë'=>'e',
+        'Î'=>'i','Ï'=>'i','î'=>'i','ï'=>'i','Ô'=>'o','Ö'=>'o','ô'=>'o','ö'=>'o',
+        'Ù'=>'u','Û'=>'u','Ü'=>'u','ù'=>'u','û'=>'u','ü'=>'u','Ÿ'=>'y','ÿ'=>'y',
+        'Œ'=>'oe','œ'=>'oe','Æ'=>'ae','æ'=>'ae','’'=>"'",
+    ]);
+    $text = preg_replace('/\p{Mn}+/u', '', trim($text)) ?? $text;
+    return function_exists('mb_strtolower') ? mb_strtolower($text, 'UTF-8') : strtolower($text);
+}
+
+function alphabeticalCatalog(array $rows, string $field): array {
+    $keys = [];
+    foreach ($rows as $id => $row) $keys[$id] = catalogTextKey($row[$field] ?? $row['Name'] ?? '');
+    asort($keys, SORT_NATURAL | SORT_FLAG_CASE);
+    $sorted = [];
+    foreach ($keys as $id => $name) $sorted[$id] = $rows[$id];
+    return $sorted;
+}
+
+function clientDirectory(array $customers, bool $includeInactive): void {
+    $query = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+    $needle = catalogTextKey($query);
+    $matches = [];
+    foreach ($customers as $id => $customer) {
+        $names = [$customer['DisplayName'] ?? '', $customer['CompanyName'] ?? '',
+            trim(($customer['GivenName'] ?? '').' '.($customer['FamilyName'] ?? ''))];
+        if ($needle === '' || str_contains(catalogTextKey(implode(' ', $names)), $needle)) {
+            $matches[$id] = $customer;
+        }
+    }
+    $matches = alphabeticalCatalog($matches, 'DisplayName');
+    ?>
+    <form class="no-print" method="get" role="search" aria-label="Client directory">
+        <input type="hidden" name="a" value="clients">
+        <label>Find a client <input type="search" name="q" value="<?=esc($query)?>" placeholder="Client or company name"></label>
+        <div class="actions">
+            <label><input type="checkbox" name="inactive" value="1" <?=$includeInactive ? 'checked' : ''?>> Include inactive clients</label>
+            <button>Search</button>
+            <?php if ($query !== '' || $includeInactive) { ?><a href="?a=clients">Reset</a><?php } ?>
+        </div>
+    </form>
+    <?php if (!$matches) { ?><p>No clients found.</p><?php return; } ?>
+    <p><?=count($matches)?> <?=count($matches) === 1 ? 'client' : 'clients'?></p>
+    <ul class="client-directory"><?php foreach ($matches as $customer) { ?>
+        <li><?=esc($customer['DisplayName'])?><?=($customer['Active'] ?? true) ? '' : ' (inactive)'?></li>
+    <?php } ?></ul>
+    <?php
+}
+
 function salesLines(array $input, array $config): array {
     if (!$input || count($input) > 100) throw new DomainException('Choose between one and 100 lines.');
     $lines = [];
@@ -124,7 +176,7 @@ function documentForm(string $entity, string $key, array $items, array $customer
         <?=formToken()?><input type="hidden" name="key" value="<?=esc($key)?>">
           <?= $isJob ? '' : documentNumberField($entity) ?>
         <label>Client <select name="customer" required><option value="">Choose a client</option>
-            <?php foreach ($customers as $customer) { ?><option value="<?=esc($customer['Id'])?>" <?=($job['customer'] ?? '') === $customer['Id'] ? 'selected' : ''?>><?=esc($customer['DisplayName'])?></option><?php } ?>
+            <?php foreach (alphabeticalCatalog($customers, 'DisplayName') as $customer) { ?><option value="<?=esc($customer['Id'])?>" <?=($job['customer'] ?? '') === $customer['Id'] ? 'selected' : ''?>><?=esc($customer['DisplayName'])?></option><?php } ?>
         </select></label>
         <label>Job description <input name="job" maxlength="1000" value="<?=esc($job['note'] ?? '')?>" placeholder="Work performed or quoted" <?=$isJob ? 'required' : ''?>></label>
         <?php if ($isJob) { ?><input type="hidden" name="revision" value="<?=esc($job['revision'])?>"><?php } ?>
@@ -139,7 +191,7 @@ function documentForm(string $entity, string $key, array $items, array $customer
         <output id="document-subtotal"></output>
         <button id="create-document" <?=$isJob ? '' : 'disabled'?>><?=$isJob ? 'Save job' : 'Create '.esc(strtolower($entity))?></button>
     </form>
-    <template id="item-data"><?php foreach ($items as $item) {
+    <template id="item-data"><?php foreach (alphabeticalCatalog($items, 'FullyQualifiedName') as $item) {
         if (!billable($item)) continue;
         $name = $item['FullyQualifiedName'] ?? $item['Name'];
         ?><option value="<?=esc($item['Id'])?>" data-legacy="<?=esc($aliases[$name] ?? '')?>" data-code="<?=esc($item['Sku'] ?? '')?>" data-price="<?=esc(empty($item['SalesTaxIncluded']) ? ($item['UnitPrice'] ?? '') : '')?>" data-cost="<?=esc(empty($item['PurchaseTaxIncluded']) ? ($item['PurchaseCost'] ?? '') : '')?>" data-tax="<?=esc($item['SalesTaxCodeRef']['value'] ?? $config['sales_tax_code'] ?? '')?>" data-name="<?=esc($name)?>"><?=esc($item['Description'] ?? '')?></option><?php
