@@ -161,7 +161,7 @@ try {
             $_SESSION['pending'][$key] = $digest;
             api("$kind/$docId/send?".http_build_query(['requestid'=>$key,'sendTo'=>$recipient]),'','application/octet-stream');
         } elseif ($action==='create') {
-            $body=saleDocument($_POST['customer'] ?? '',$_POST['lines'] ?? [],trim($_POST['job'] ?? ''),$entity,$_POST['document_number'] ?? '');
+            $body=saleDocument($_POST['customer'] ?? '',$_POST['lines'] ?? [],trim($_POST['job'] ?? ''),$entity);
             $payload = json_encode($body, JSON_THROW_ON_ERROR);
             $digest = hash('sha256', $payload);
             if (isset($_SESSION['pending'][$key]) && $_SESSION['pending'][$key] !== $digest) {
